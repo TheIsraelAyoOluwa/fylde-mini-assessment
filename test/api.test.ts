@@ -11,6 +11,9 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
     body: JSON.stringify(body),
   });
 
+const get = (path: string, headers: Record<string, string> = {}) =>
+  app.request(path, { headers });
+
 describe("API", () => {
   it("lists products", async () => {
     const res = await app.request("/products");
@@ -43,5 +46,32 @@ describe("API", () => {
       { "x-user-id": "u_alice" },
     );
     expect(res.status).toBe(400);
+  });
+
+  // Bug 1: order authorization — customers must only see their own orders
+  it("does not let a user view another user's order", async () => {
+    // Alice places an order
+    const createRes = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_alice" },
+    );
+    const { data: order } = (await createRes.json()) as { data: { id: number } };
+
+    // Bob tries to view Alice's order — should be denied
+    const viewRes = await get(`/orders/${order.id}`, { "x-user-id": "u_bob" });
+    expect(viewRes.status).toBe(404);
+  });
+
+  it("lets a user view their own order", async () => {
+    const createRes = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_alice" },
+    );
+    const { data: order } = (await createRes.json()) as { data: { id: number } };
+
+    const viewRes = await get(`/orders/${order.id}`, { "x-user-id": "u_alice" });
+    expect(viewRes.status).toBe(200);
   });
 });
