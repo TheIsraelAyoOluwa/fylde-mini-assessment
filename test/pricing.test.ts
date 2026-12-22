@@ -47,4 +47,23 @@ describe("computeTotals", () => {
     expect(t.vat).toBe("2.00");
     expect(t.total).toBe("16.99");
   });
+
+  // Bug 7: delivery (a Money string) must be added as a number, not concatenated
+  it("does not string-concatenate the delivery fee into the total", () => {
+    const t = computeTotals(
+      [{ productId: 1, quantity: 1, unitPrice: "149.00" }],
+      db.products,
+      "4.99",
+    );
+    expect(t.total).toBe("153.99"); // not "1494.99"
+  });
+
+  it("formats total with two decimal places", () => {
+    const t = computeTotals(
+      [{ productId: 4, quantity: 1, unitPrice: "3.50" }],
+      db.products,
+      "4.99",
+    );
+    expect(t.total).toBe("8.49"); // not "8.49000000001" or "3.504.99"
+  });
 });

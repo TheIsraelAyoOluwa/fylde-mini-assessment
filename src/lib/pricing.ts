@@ -73,11 +73,11 @@ export function computeTotals(
     subtotal += lineTotal;
     vat += (lineTotal * product.vatRate) / 100;
   }
-  const total = subtotal + delivery;
+  const total = subtotal + Number(delivery);
   return {
     subtotal: subtotal.toFixed(2),
     vat: vat.toFixed(2),
     delivery,
-    total: String(total),
+    total: total.toFixed(2),
   };
 }
