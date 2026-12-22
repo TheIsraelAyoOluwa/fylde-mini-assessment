@@ -36,7 +36,7 @@ export function isPriceLockActive(
   const daysSince = Math.floor(
     (now.getTime() - lastDispatch.getTime()) / DAY_MS,
   );
-  return daysSince <= PRICE_LOCK_DAYS;
+  return daysSince < PRICE_LOCK_DAYS;
 }
 
 /** The price a customer pays for one unit of `product` right now. */
