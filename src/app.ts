@@ -117,14 +117,24 @@ app.post("/webhooks/payment", async (c) => {
   if (!order) return c.json({ error: "Not found" }, 404);
 
   if (parsed.data.status === "paid") {
+    // Idempotency: if already paid, don't re-process (webhooks can be retried)
+    if (order.status === "paid") {
+      return c.json({ ok: true });
+    }
     order.status = "paid";
     order.paymentId = parsed.data.paymentId;
 
+    // Referral reward: only on the customer's FIRST paid order
     const customer = db.users.find((u) => u.id === order.userId);
     if (customer?.referredBy) {
-      const referrer = db.users.find((u) => u.id === customer.referredBy);
-      if (referrer) {
-        referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(2);
+      const otherPaidOrders = db.orders.filter(
+        (o) => o.id !== order.id && o.userId === order.userId && o.status === "paid",
+      );
+      if (otherPaidOrders.length === 0) {
+        const referrer = db.users.find((u) => u.id === customer.referredBy);
+        if (referrer) {
+          referrer.credit = (Number(referrer.credit) + REFERRAL_REWARD).toFixed(2);
+        }
       }
     }
   }

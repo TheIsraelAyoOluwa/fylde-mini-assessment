@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { app } from "../src/app";
-import { resetDb } from "../src/db";
+import { app, WEBHOOK_SECRET } from "../src/app";
+import { db, resetDb } from "../src/db";
 
 beforeEach(() => resetDb());
 
@@ -73,5 +73,79 @@ describe("API", () => {
 
     const viewRes = await get(`/orders/${order.id}`, { "x-user-id": "u_alice" });
     expect(viewRes.status).toBe(200);
+  });
+
+  // Bug 2: referral credit — only once, on the first paid order
+  it("awards £5 credit to referrer on the referred customer's first paid order", async () => {
+    const createRes = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+    const { data: order } = (await createRes.json()) as { data: { id: number } };
+
+    await post(
+      "/webhooks/payment",
+      { orderId: order.id, paymentId: "pay_1", status: "paid" },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    const alice = db.users.find((u) => u.id === "u_alice")!;
+    expect(alice.credit).toBe("5.00");
+  });
+
+  it("does NOT award referral credit again on a second order", async () => {
+    // First order — triggers the reward
+    const res1 = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+    const { data: order1 } = (await res1.json()) as { data: { id: number } };
+    await post(
+      "/webhooks/payment",
+      { orderId: order1.id, paymentId: "pay_1", status: "paid" },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    // Second order — should NOT trigger the reward again
+    const res2 = await post(
+      "/orders",
+      { lines: [{ productId: 4, quantity: 2 }] },
+      { "x-user-id": "u_bob" },
+    );
+    const { data: order2 } = (await res2.json()) as { data: { id: number } };
+    await post(
+      "/webhooks/payment",
+      { orderId: order2.id, paymentId: "pay_2", status: "paid" },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    const alice = db.users.find((u) => u.id === "u_alice")!;
+    expect(alice.credit).toBe("5.00"); // still £5, not £10
+  });
+
+  it("does NOT double-award on a duplicate webhook", async () => {
+    const res = await post(
+      "/orders",
+      { lines: [{ productId: 1, quantity: 1 }] },
+      { "x-user-id": "u_bob" },
+    );
+    const { data: order } = (await res.json()) as { data: { id: number } };
+
+    // Same webhook delivered twice
+    await post(
+      "/webhooks/payment",
+      { orderId: order.id, paymentId: "pay_1", status: "paid" },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+    await post(
+      "/webhooks/payment",
+      { orderId: order.id, paymentId: "pay_1", status: "paid" },
+      { "x-webhook-secret": WEBHOOK_SECRET },
+    );
+
+    const alice = db.users.find((u) => u.id === "u_alice")!;
+    expect(alice.credit).toBe("5.00"); // not £10
   });
 });
